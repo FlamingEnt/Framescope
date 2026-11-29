@@ -3,6 +3,11 @@ project(FrameScope VERSION 0.1.0 LANGUAGES C CXX)
 option(FRAMESCOPE_BUILD_VIEWER "Build the desktop viewer and fetch its dependencies" ON)
 option(FRAMESCOPE_TEST_NATIVE_GPU "Build available platform GPU integration tests" OFF)
 include(CTest)
+# SDL also has .mm sources on macOS. Enable ObjC++ before configuring its
+# targets so the language rules are inherited by the dependency subdirectory.
+if(APPLE AND BUILD_TESTING AND FRAMESCOPE_TEST_NATIVE_GPU)
+  enable_language(OBJCXX)
+endif()
 find_package(Threads REQUIRED)
 
 # The public SDK is just include/framescope.h; compile exactly one implementation
