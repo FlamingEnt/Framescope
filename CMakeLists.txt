@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 project(FrameScope VERSION 0.1.0 LANGUAGES C CXX)
 option(FRAMESCOPE_BUILD_VIEWER "Build the desktop viewer and fetch its dependencies" ON)
+option(FRAMESCOPE_TEST_NATIVE_GPU "Build available platform GPU integration tests" OFF)
 include(CTest)
 find_package(Threads REQUIRED)
 
@@ -83,6 +84,8 @@ if(BUILD_TESTING)
   target_link_libraries(framescope_test_integration PRIVATE framescope_sample_sdk framescope_viewer_core)
   add_test(NAME sdk_to_viewer_reconnect COMMAND framescope_test_integration)
   set_tests_properties(sdk_to_viewer_reconnect PROPERTIES TIMEOUT 40)
+
+  include(tests/gpu.cmake)
 
   add_test(NAME demo_cli COMMAND ${CMAKE_COMMAND} "-DDEMO=$<TARGET_FILE:framescope_demo>" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/demo_cli.cmake")
 endif()

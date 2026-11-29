@@ -21,9 +21,9 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y xorg-dev libgl1-mesa-dev libegl1-mesa-dev xvfb xauth
+          sudo apt-get install -y xorg-dev libgl1-mesa-dev libegl1-mesa-dev libvulkan-dev mesa-vulkan-drivers xvfb xauth
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DFRAMESCOPE_TEST_NATIVE_GPU=ON
       - name: Build
         run: cmake --build build --config Release --parallel 2
       - name: Test
@@ -33,3 +33,4 @@ jobs:
         run: |
           xvfb-run -a tests/gui_smoke.sh ./build/viewer/framescope_viewer
           xvfb-run -a python3 tests/gui_capture.py ./build/viewer/framescope_viewer ./build/framescope_demo
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a python3 tests/gui_capture.py --gpu ./build/viewer/framescope_viewer ./build/framescope_gpu_gl_demo

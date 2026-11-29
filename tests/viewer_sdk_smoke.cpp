@@ -25,13 +25,17 @@ static void emit() {
     FS_BEGIN("outer");
     FS_BEGIN("inner");
     FS_COUNTER("objects", 37);
+    FS_GPU_FRAME("Test GPU", 16500000);
+    FS_GPU_FRAME("Large GPU duration", 4000000000ULL);
+    FS_GPU_FRAME("Overflow", 4294967296ULL);
+    FS_GPU_FRAME("Zero", 0);
     FS_MARKER("present");
     FS_END();
     FS_END();
     FS_FRAME();
 }
 static bool captured(const fs::Session& session) {
-    bool inner = false, outer = false, counter = false, marker = false;
+    bool inner = false, outer = false, counter = false, marker = false, gpu = false;
     for (const auto& id_thread : session.threads) {
         const auto& t = id_thread.second;
         if (t.name != "Integration" || t.frames.size() < 2) continue;
@@ -43,9 +47,15 @@ static bool captured(const fs::Session& session) {
         }
         for (const auto& c : t.counters) if (c.value == 37) counter = true;
         marker = !t.markers.empty();
+        gpu = t.gpu_frames.size() == 2 &&
+            session.sites.at(t.gpu_frames[0].site).name == "Test GPU" &&
+            t.gpu_frames[0].duration_ns == 16500000u &&
+            t.gpu_frames[0].tick >= t.frames.front() &&
+            t.gpu_frames[0].tick <= t.frames.back() &&
+            t.gpu_frames[1].duration_ns == 4000000000u;
     }
     return session.name == "SDK integration" && session.tick_hz == 1000000000ULL &&
-           inner && outer && counter && marker;
+           inner && outer && counter && marker && gpu;
 }
 int main() {
     fs::Server server;

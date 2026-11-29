@@ -35,6 +35,7 @@ struct Options {
     std::uint16_t port = default_port;
     bool smoke = false;
     bool smoke_capture = false;
+    bool smoke_gpu_capture = false;
 };
 
 struct Selection {
@@ -74,10 +75,11 @@ struct GL {
 };
 
 void usage(const char* binary) {
-    std::printf("Usage: %s [--port PORT] [--smoke | --smoke-capture]\n"
+    std::printf("Usage: %s [--port PORT] [--smoke | --smoke-capture | --smoke-gpu-capture]\n"
                 "  --port    Listen on IPv4 loopback (default 4711; 0 picks a free port).\n"
                 "  --smoke   Start OpenGL and render three frames, then exit.\n"
-                "  --smoke-capture   Exit after rendering connected demo data (test mode).\n", binary);
+                "  --smoke-capture   Exit after rendering connected demo data (test mode).\n"
+                "  --smoke-gpu-capture   Exit after rendering GPU query results (test mode).\n", binary);
 }
 
 bool parse_port(std::string_view s, std::uint16_t& port) {
@@ -379,7 +381,8 @@ const fs::Thread* choose_frame_thread(const fs::Session& session) {
     return first;
 }
 
-void graphs(const fs::Session& session) {
+bool graphs(const fs::Session& session) {
+    bool plotted_gpu = false;
     if (ImGui::Begin("Frames and counters")) {
         const auto* thread = choose_frame_thread(session);
         if (thread) {
@@ -405,6 +408,40 @@ void graphs(const fs::Session& session) {
             std::vector<double> x;
             std::vector<double> value;
         };
+        std::map<std::pair<std::uint32_t, std::uint16_t>, Series> gpu;
+        for (const auto& [id, lane] : session.threads) {
+            std::size_t tail = 0;
+            for (auto it = lane.gpu_frames.rbegin(); it != lane.gpu_frames.rend() && tail < 360; ++it, ++tail) {
+                const auto key = std::make_pair(id, it->site);
+                auto series = gpu.find(key);
+                if (series == gpu.end()) {
+                    if (gpu.size() >= 16) continue;
+                    std::string title = short_name(session, it->site);
+                    title += " [" + (lane.name.empty() ? std::to_string(id) : lane.name) + "]###";
+                    title += std::to_string(id) + ":" + std::to_string(it->site);
+                    series = gpu.emplace(key, Series{std::move(title), {}, {}}).first;
+                }
+                series->second.x.push_back(time_ms(session, it->tick));
+                series->second.value.push_back(static_cast<double>(it->duration_ns) / 1e6);
+            }
+        }
+        if (gpu.empty()) {
+            ImGui::TextDisabled("No GPU frame samples. Enable a renderer integration.");
+        } else if (ImPlot::BeginPlot("GPU frame history", ImVec2(-1, 180))) {
+            plotted_gpu = true;
+            ImPlot::SetupAxes("Observed at (ms)", "GPU duration (ms)", ImPlotAxisFlags_AutoFit, ImPlotAxisFlags_AutoFit);
+            for (auto& [key, series] : gpu) {
+                (void)key;
+                std::reverse(series.x.begin(), series.x.end());
+                std::reverse(series.value.begin(), series.value.end());
+                const auto count = static_cast<int>(series.value.size());
+                ImPlot::PushStyleVar(ImPlotStyleVar_Marker, ImPlotMarker_Circle);
+                ImPlot::PushStyleVar(ImPlotStyleVar_MarkerSize, 2.0f);
+                ImPlot::PlotLine(series.title.c_str(), series.x.data(), series.value.data(), count);
+                ImPlot::PopStyleVar(2);
+            }
+            ImPlot::EndPlot();
+        }
         std::map<std::pair<std::uint32_t, std::uint16_t>, Series> series;
         for (const auto& [id, lane] : session.threads) {
             std::size_t tail = 0;
@@ -434,6 +471,7 @@ void graphs(const fs::Session& session) {
         }
     }
     ImGui::End();
+    return plotted_gpu;
 }
 
 void inspect(const App& app, const fs::Session& session) {
@@ -556,7 +594,7 @@ int run(const Options& opt) {
             std::fprintf(stderr, "Smoke listener: %s\n", app.server.error().c_str());
             result = 1;
         }
-        if (opt.smoke_capture && !result) {
+        if ((opt.smoke_capture || opt.smoke_gpu_capture) && !result) {
             std::printf("FrameScope listening: %u\n", static_cast<unsigned>(app.server.port()));
             std::fflush(stdout);
         }
@@ -589,7 +627,7 @@ int run(const Options& opt) {
             workspace();
             controls(app, session);
             timeline(app, session);
-            graphs(session);
+            const bool plotted_gpu = graphs(session);
             inspect(app, session);
             ImGui::Render();
             int w = 0, h = 0;
@@ -616,8 +654,8 @@ int run(const Options& opt) {
             } else {
                 SDL_Delay(15);
             }
-            if (opt.smoke_capture) {
-                if (!result && received_demo(session, zones)) {
+            if (opt.smoke_capture || opt.smoke_gpu_capture) {
+                if (!result && (opt.smoke_gpu_capture ? plotted_gpu : received_demo(session, zones))) {
                     received = true;
                     running = false;
                 } else if (SDL_GetTicks() - smoke_start >= 10000) {
@@ -629,7 +667,13 @@ int run(const Options& opt) {
                 running = false;
             }
         }
-        if (opt.smoke_capture && !result) {
+        if (opt.smoke_gpu_capture && !result) {
+            if (received) std::puts("FrameScope GPU capture smoke passed: GPU frame history rendered.");
+            else {
+                std::fprintf(stderr, "Viewer did not render GPU timing before timeout.\n");
+                result = 1;
+            }
+        } else if (opt.smoke_capture && !result) {
             if (received) {
                 std::printf("FrameScope capture smoke passed: %zu threads, %zu closed zones, "
                     "frames, counters, and markers rendered.\n", app.server.session().threads.size(), zones);
@@ -662,6 +706,7 @@ int main(int argc, char** argv) {
         const std::string_view arg(argv[i]);
         if (arg == "--help" || arg == "-h") { usage(argv[0]); return 0; }
         if (arg == "--smoke") { opt.smoke = true; continue; }
+        if (arg == "--smoke-gpu-capture") { opt.smoke = opt.smoke_gpu_capture = true; continue; }
         if (arg == "--smoke-capture") { opt.smoke = opt.smoke_capture = true; continue; }
         if (arg == "--port" && i + 1 < argc && parse_port(argv[++i], opt.port)) continue;
         std::fprintf(stderr, "Unknown option or invalid value: %s\n", argv[i]);

@@ -29,12 +29,19 @@ struct Point {
     std::int32_t value = 0;
 };
 
+struct GpuFrame {
+    std::uint64_t tick = 0; // CPU time at result observation
+    std::uint16_t site = 0;
+    std::uint32_t duration_ns = 0;
+};
+
 struct Thread {
     std::string name;
     std::uint64_t dropped = 0;
     std::deque<Zone> zones;
     std::deque<std::uint64_t> frames;
     std::deque<Point> counters, markers;
+    std::deque<GpuFrame> gpu_frames;
 
 private:
     friend class Decoder;

@@ -100,6 +100,15 @@ static void test_parser() {
     auto saturated = packet(5, {0,0,0,0,255,255,255,255,255,255,255,255});
     CHECK(d.feed(saturated.data(), saturated.size()));
     CHECK(d.session().dropped == std::numeric_limits<std::uint64_t>::max());
+    Bytes bad_gpu{1,0,0,0};
+    record(bad_gpu, 130, 1, 6, 16'000'000);
+    record(bad_gpu, 131, 1, 6, 0); // The whole malformed batch must be rejected.
+    auto gpu_batch = packet(4, bad_gpu);
+    CHECK(!d.feed(gpu_batch.data(), gpu_batch.size()));
+    CHECK(t.gpu_frames.empty());
+    d.reset();
+    CHECK(d.feed(h.data(), h.size()));
+    CHECK(d.feed(b.data(), b.size()));
     auto malformed = packet(4, {1,0,0,0,17});
     CHECK(!d.feed(malformed.data(), malformed.size()));
     d.reset();

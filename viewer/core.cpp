@@ -217,8 +217,9 @@ bool Decoder::accept_packet() {
             const auto* event = p + i;
             const auto site = le16(event + 12);
             const unsigned kind = event[14];
-            if (kind < 1 || kind > 5 || event[15] != 0) return fail("Invalid event kind or reserved bits");
+            if (kind < 1 || kind > 6 || event[15] != 0) return fail("Invalid event kind or reserved bits");
             if (!site && kind != 2 && kind != 3) return fail("Missing event site");
+            if (kind == 6 && !le32(event + 8)) return fail("Invalid GPU frame duration");
             if (site && session_.sites.find(site) == session_.sites.end())
                 return fail("Event references an unknown site");
         }
@@ -251,6 +252,7 @@ bool Decoder::accept_packet() {
             case 3: append(thread.frames, tick, keep_points); break;
             case 4: append(thread.counters, Point{tick, site, signed32(le32(event + 8))}, keep_points); break;
             case 5: append(thread.markers, Point{tick, site, signed32(le32(event + 8))}, keep_points); break;
+            case 6: append(thread.gpu_frames, GpuFrame{tick, site, le32(event + 8)}, keep_points); break;
             default: break; // already validated
             }
         }

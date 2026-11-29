@@ -17,6 +17,7 @@
 #define FS_SCOPE(name) for (int fs_scope_disabled_ = 1; fs_scope_disabled_; fs_scope_disabled_ = 0)
 #endif
 #define FS_FRAME() ((void)0)
+#define FS_GPU_FRAME(name, duration_ns) ((void)0)
 #define FS_THREAD(name) ((void)0)
 #define FS_COUNTER(name, value) ((void)0)
 #define FS_MARKER(name) ((void)0)
@@ -32,6 +33,7 @@ typedef struct fs_site {
 } fs_site;
 int fs_start(const char *host, unsigned short port, const char *session_name);
 void fs_stop(void);
+void fs_gpu_frame(fs_site *site, const char *name, uint64_t duration_ns);
 int fs_emit(fs_site *site, const char *name, unsigned char kind, int32_t value);
 int fs_scope_begin(const char *file, uint32_t line, const char *name);
 void fs_set_thread_name(const char *name);
@@ -46,6 +48,7 @@ void fs_set_thread_name(const char *name);
 #define FS_END() ((void)fs_emit(0, 0, 2, 0))
 #define FS_FRAME() ((void)fs_emit(0, 0, 3, 0))
 #define FS_COUNTER(name, value) FS_NAMED(name, 4, value)
+#define FS_GPU_FRAME(name, duration_ns) do { static fs_site fs_gpu_site = FS_SITE_INIT; fs_gpu_frame(&fs_gpu_site, (name), (uint64_t)(duration_ns)); } while (0)
 #define FS_MARKER(name) FS_NAMED(name, 5, 0)
 #define FS_THREAD(name) fs_set_thread_name(name)
 #ifdef __cplusplus
@@ -154,7 +157,7 @@ static int fs_would_block(void) { return errno == EAGAIN || errno == EWOULDBLOCK
 
 typedef struct fs_event {
     uint64_t tick;
-    int32_t value;
+    uint32_t value;
     uint16_t site;
     unsigned char kind;
     uint32_t seq; /* internal only; the wire event remains 16 bytes */
@@ -165,7 +168,7 @@ typedef struct fs_ring {
     fs_event events[FS_RING_CAPACITY];
 } fs_ring;
 
-static int fs_ring_push(fs_ring *r, uint64_t tick, int32_t value, uint16_t site, unsigned char kind, uint32_t seq) {
+static int fs_ring_push(fs_ring *r, uint64_t tick, uint32_t value, uint16_t site, unsigned char kind, uint32_t seq) {
     const uint32_t w = fs_load(&r->write_at);
     fs_event *e;
     if (w - fs_load(&r->read_at) >= FS_RING_CAPACITY) return 0;
@@ -269,7 +272,7 @@ static uint16_t fs_register_site(const char *file, uint32_t line, const char *na
     fs_copy(fs_sites[i].name, name, 255);
     return (uint16_t)(i + 1);
 }
-static int fs_push_event(uint16_t id, unsigned char kind, int32_t value) {
+static int fs_push_event(uint16_t id, unsigned char kind, uint32_t value) {
     fs_thread_slot *t = fs_get_thread();
     if (!t) { fs_inc(&fs_global_drops); return 0; }
     {
@@ -279,7 +282,7 @@ static int fs_push_event(uint16_t id, unsigned char kind, int32_t value) {
         return accepted;
     }
 }
-int fs_emit(fs_site *site, const char *name, unsigned char kind, int32_t value) {
+static int fs_emit_raw(fs_site *site, const char *name, unsigned char kind, uint32_t value) {
     uint32_t id = 0;
     if (!fs_load(&fs_running) || !fs_load(&fs_capture)) return 0;
     if (site) {
@@ -296,6 +299,13 @@ int fs_emit(fs_site *site, const char *name, unsigned char kind, int32_t value) 
         if (!id) { fs_inc(&fs_global_drops); return 0; }
     }
     return fs_push_event((uint16_t)id, kind, value);
+}
+int fs_emit(fs_site *site, const char *name, unsigned char kind, int32_t value) {
+    return fs_emit_raw(site, name, kind, (uint32_t)value);
+}
+void fs_gpu_frame(fs_site *site, const char *name, uint64_t duration_ns) {
+    if (site && duration_ns && duration_ns <= UINT32_MAX)
+        (void)fs_emit_raw(site, name, 6, (uint32_t)duration_ns);
 }
 int fs_scope_begin(const char *file, uint32_t line, const char *name) {
     fs_scope_cache *c;
