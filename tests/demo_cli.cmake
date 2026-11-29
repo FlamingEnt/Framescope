@@ -1,0 +1,8 @@
+execute_process(COMMAND "${DEMO}" --frames 2 --port 49159 RESULT_VARIABLE code OUTPUT_VARIABLE output TIMEOUT 10)
+if(NOT "${code}" STREQUAL "0" OR NOT output MATCHES "Simulated 2 frames")
+  message(FATAL_ERROR "Demo smoke failed: ${code}; ${output}")
+endif()
+execute_process(COMMAND "${DEMO}" --frames nope RESULT_VARIABLE code TIMEOUT 10)
+if(NOT "${code}" STREQUAL "2")
+  message(FATAL_ERROR "Invalid argument should exit 2: ${code}")
+endif()
