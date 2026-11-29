@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
+#if defined(_WIN32) && !defined(NOMINMAX)
+#  define NOMINMAX
+#endif
 #include "core.hpp"
 #include <array>
 #include <chrono>

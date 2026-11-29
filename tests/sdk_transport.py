@@ -90,7 +90,7 @@ def main(executable):
         listener.listen(2)
         listener.settimeout(3)
         port = listener.getsockname()[1]
-        with subprocess.Popen([executable, str(port)]) as app:
+        with subprocess.Popen([executable, str(port)], stdin=subprocess.PIPE) as app:
             try:
                 sock, _ = listener.accept()
                 with sock:
@@ -110,7 +110,22 @@ def main(executable):
                     assert reader.hello() == origin
                     assert reader.collect(0.15) > 0
                     assert len(reader.events) == 3 and reader.sites
-                assert app.wait(timeout=8) == 0
+                    # Request shutdown only after the reconnect assertions. Keep
+                    # the peer open and drain to EOF so a final flush won't stall.
+                    app.stdin.write(b"q")
+                    app.stdin.flush()
+                    until = time.monotonic() + 3
+                    while True:
+                        remaining = until - time.monotonic()
+                        if remaining <= 0:
+                            raise AssertionError("SDK did not close the connection on shutdown")
+                        sock.settimeout(remaining)
+                        if not sock.recv(8192):
+                            break
+                    until = time.monotonic() + 3
+                    while app.poll() is None and time.monotonic() < until:
+                        time.sleep(0.01)
+                    assert app.returncode == 0, "SDK fixture did not exit cleanly"
             finally:
                 if app.poll() is None:
                     app.kill()
