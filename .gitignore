@@ -1,0 +1,5 @@
+/build*/
+/out/
+imgui.ini
+*.user
+.DS_Store
