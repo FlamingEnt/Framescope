@@ -29,3 +29,7 @@ Use a numeric IPv4 address or `localhost`; no DNS resolution is performed. One c
 Keep names stable for a given source location (literals are the simplest choice). Counters are signed **32-bit integers**. `FS_FRAME()` inserts a delimiter; adjacent frame markers on the same thread determine duration. `FS_THREAD()` labels the calling thread. Labels and source paths may appear in the viewer; avoid instrumenting sensitive names and consider your compiler's file-prefix mapping options.
 
 Define `FRAMESCOPE_DISABLED` consistently in every translation unit for release builds where profiling is not desired. Disabled macros don't evaluate arguments, `fs_start` becomes a successful no-op, and no thread or socket is created. Keep the C scope body independent of whether profiling is enabled.
+
+## GPU frame samples
+
+The optional adapters in [GPU instrumentation](gpu.md) measure device time without adding graphics dependencies to the CPU SDK. If you already collect native GPU timing, publish it with `FS_GPU_FRAME("Graphics", elapsed_ns)` after the result is ready. Give each callsite a stable label. Valid durations are 1–4,294,967,295 ns; all others are ignored. The graph's horizontal coordinate is when the result is read on the CPU, not when the GPU started the frame. Update both SDK and viewer before enabling GPU events.
