@@ -26,6 +26,13 @@ if(WIN32)
     target_link_libraries(framescope_test_gpu_${api} PRIVATE framescope_sample_sdk ${api})
     add_test(NAME gpu_${api}_adapter COMMAND framescope_test_gpu_${api})
   endforeach()
+
+  add_executable(framescope_test_gpu_d3d12_warp tests/gpu_d3d12_warp.cpp)
+  framescope_cxx(framescope_test_gpu_d3d12_warp 17)
+  target_link_libraries(framescope_test_gpu_d3d12_warp PRIVATE
+    framescope_sample_sdk framescope_viewer_core d3d12 dxgi)
+  add_test(NAME gpu_d3d12_warp_to_viewer COMMAND framescope_test_gpu_d3d12_warp)
+  set_tests_properties(gpu_d3d12_warp_to_viewer PROPERTIES TIMEOUT 35)
 elseif(APPLE)
   find_library(FRAMESCOPE_METAL Metal REQUIRED)
   find_library(FRAMESCOPE_FOUNDATION Foundation REQUIRED)

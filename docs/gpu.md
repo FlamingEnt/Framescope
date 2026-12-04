@@ -40,8 +40,11 @@ along with defining `FRAMESCOPE_DISABLED` consistently in the project.
 standard headless suite does not require native graphics SDKs. Linux CI
 exercises the OpenGL query-to-desktop-viewer path with software rendering
 and can exercise Vulkan on a compatible installed device or software ICD.
-Windows native adapter fixtures check compile/link and inactive-state
-behavior, not physical D3D rendering. The macOS smoke needs a Metal device
-and skips if the runtime cannot expose one. Check the PR's CI run for the
-actual result on each platform; driver-specific and physical-GPU validation
-is separate.
+Windows fixtures check compile/link and inactive behavior for D3D9–12.
+The headless D3D12 WARP test also submits a buffer copy, checks that no
+timing sample arrives while the queue is gated, and verifies exactly one
+positive D3D12 sample reaches the viewer core after timestamp readback.
+It requires the built-in Windows software adapter and is not a physical
+GPU timing or performance test. The macOS smoke needs a Metal device and
+skips if the runtime cannot expose one. Check CI for actual platform results;
+driver-specific and physical-GPU validation is separate.
